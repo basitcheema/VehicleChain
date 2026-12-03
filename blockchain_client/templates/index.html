@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VehicleChain · Vehicle history</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/custom.css') }}">
+</head>
+<body data-api-base="{{ api_base }}">
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#top"><span class="brand-mark">V</span><span>VehicleChain<small>Vehicle service history</small></span></a>
+      <nav aria-label="Main navigation">
+        <a href="#register">Register</a>
+        <a href="#service">Add service</a>
+        <a href="#history">History</a>
+      </nav>
+      <div class="network-status" aria-live="polite">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span><strong id="network-status">Connecting…</strong><small id="network-detail">Checking the local ledger</small></span>
+      </div>
+    </div>
+  </header>
+
+  <main id="top" class="page-shell">
+    <div class="page-intro">
+      <div>
+        <p class="eyebrow">VEHICLE RECORDS</p>
+        <h1>Manage service history</h1>
+        <p>Register a vehicle, add a signed service visit, or check its history.</p>
+      </div>
+      <a class="node-link" href="http://127.0.0.1:5001" target="_blank" rel="noopener">View ledger</a>
+    </div>
+
+    <div id="global-message" class="notice" role="status" aria-live="polite" hidden></div>
+
+    <section id="register" class="section-block">
+      <div class="section-heading">
+        <div><h2>Register vehicle</h2><p>Enter the 17-character VIN. Other details are optional.</p></div>
+      </div>
+      <form id="vehicle-form" class="form-card">
+        <div class="form-grid">
+          <label class="field field-wide">Vehicle VIN
+            <input name="vin" required maxlength="17" minlength="17" autocomplete="off" placeholder="1HGCM82633A004352" pattern="[A-HJ-NPR-Z0-9]{17}">
+          </label>
+          <label class="field">Make
+            <input name="make" maxlength="100" placeholder="Honda">
+          </label>
+          <label class="field">Model
+            <input name="model" maxlength="100" placeholder="Accord">
+          </label>
+          <label class="field">Year
+            <input name="year" type="number" min="1886" max="2100" placeholder="2022">
+          </label>
+        </div>
+        <div class="form-actions">
+          <button class="button button-primary" type="submit">Register vehicle</button>
+          <span id="vehicle-message" class="inline-message" role="status"></span>
+        </div>
+      </form>
+    </section>
+
+    <details id="mechanic" class="mechanic-setup">
+      <summary>Mechanic access setup <span>Required once before adding a signed service record</span></summary>
+      <div class="mechanic-content">
+        <form id="mechanic-form" class="form-card mechanic-form">
+          <label class="field">Mechanic name
+            <input name="name" required maxlength="120" autocomplete="name" placeholder="Alex Morgan">
+          </label>
+          <label class="field">Admin token
+            <input name="admin_token" required type="password" autocomplete="off" placeholder="Token from the ledger terminal">
+          </label>
+          <div class="form-actions">
+            <button class="button button-secondary" type="submit">Authorize mechanic</button>
+            <span id="mechanic-message" class="inline-message" role="status"></span>
+          </div>
+          <p class="security-note">A signing key is created in this browser. The private key stays here; only its public key is sent to the ledger.</p>
+        </form>
+        <div class="identity-card" aria-live="polite">
+          <strong id="identity-name">No mechanic authorized in this browser</strong>
+          <span id="identity-fingerprint">Authorize a key to sign service records.</span>
+          <span id="identity-storage" class="muted-copy">Private key storage is local to this browser.</span>
+        </div>
+      </div>
+    </details>
+
+    <section id="service" class="section-block">
+      <div class="section-heading">
+        <div><h2>Add service record</h2><p>Authorized mechanics sign each new service visit.</p></div>
+      </div>
+      <form id="service-form" class="form-card">
+        <div class="form-grid">
+          <label class="field">Vehicle VIN
+            <input name="vin" required maxlength="17" minlength="17" autocomplete="off" placeholder="Enter a registered VIN" pattern="[A-HJ-NPR-Z0-9]{17}">
+          </label>
+          <label class="field">Service date
+            <input name="service_date" type="date" required>
+          </label>
+          <label class="field">Odometer (km)
+            <input name="odometer_km" type="number" min="0" step="1" required placeholder="84500">
+          </label>
+          <label class="field field-wide">Service performed
+            <textarea name="description" rows="2" maxlength="1000" required placeholder="Oil change, inspection, repair…"></textarea>
+          </label>
+        </div>
+        <div class="form-actions">
+          <button class="button button-primary" type="submit">Sign and add record</button>
+          <span id="service-message" class="inline-message" role="status"></span>
+        </div>
+      </form>
+    </section>
+
+    <section id="history" class="section-block">
+      <div class="section-heading">
+        <div><h2>Check vehicle history</h2><p>Review signed service records and odometer warnings.</p></div>
+      </div>
+      <form id="history-form" class="search-card">
+        <label class="field">Vehicle VIN
+          <input name="vin" required maxlength="17" minlength="17" autocomplete="off" placeholder="Enter a 17-character VIN" pattern="[A-HJ-NPR-Z0-9]{17}">
+        </label>
+        <button class="button button-primary" type="submit">Show history</button>
+      </form>
+      <div id="history-results" class="history-results" aria-live="polite">
+        <div class="empty-state"><strong>Search a VIN to begin</strong><span>Service records and verification results will appear here.</span></div>
+      </div>
+    </section>
+
+    <footer class="site-footer">
+      <span>VehicleChain university prototype</span>
+      <span>Flask · SQLite · SHA-256 · RSA signatures</span>
+    </footer>
+  </main>
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</body>
+</html>

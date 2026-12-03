@@ -1,0 +1,2 @@
+"""VehicleChain browser client."""
+

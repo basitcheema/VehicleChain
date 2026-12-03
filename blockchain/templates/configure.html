@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VehicleChain node guide</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/custom.css') }}">
+</head>
+<body>
+  <main class="node-shell">
+    <header class="node-header">
+      <div>
+        <h1>Node guide</h1>
+        <p>How this local VehicleChain node accepts and verifies records.</p>
+      </div>
+      <nav class="node-nav">
+        <a href="{{ url_for('node_home') }}">Ledger explorer</a>
+        <a href="http://127.0.0.1:8000">Vehicle interface ↗</a>
+      </nav>
+    </header>
+    <section class="node-card">
+      <h2>Permissioned mechanic access</h2>
+      <p>Only public keys authorized by the local administrator may submit service records. The admin token is printed once in the node terminal when the project starts. The browser signs each service payload locally with RSA-PSS and SHA-256; the private key is not sent to this node.</p>
+      <p>Set VEHICLECHAIN_ADMIN_TOKEN before launch to choose a fixed token. Keep this teaching prototype bound to localhost.</p>
+    </section>
+    <section class="node-card">
+      <h2>Ledger rules</h2>
+      <ul>
+        <li>Every block includes its index, UTC timestamp, transactions, nonce, and previous block hash.</li>
+        <li>Blocks and service-record commitments use canonical JSON and SHA-256.</li>
+        <li>Each new block must satisfy the starter proof-of-work rule and chain-link validation.</li>
+        <li>SQLite stores vehicle details, mechanic public keys, service records, and blocks.</li>
+        <li>Lower odometer readings are preserved and flagged so the history remains auditable.</li>
+      </ul>
+    </section>
+    <section class="node-card">
+      <h2>Node API</h2>
+      <div class="node-status">
+        <span>GET /api/status</span>
+        <span>POST /api/vehicles</span>
+        <span>POST /api/mechanics/authorize</span>
+        <span>POST /api/service-records</span>
+        <span>GET /api/vehicles/&lt;VIN&gt;/history</span>
+        <span>GET /api/vehicles/&lt;VIN&gt;/verify</span>
+        <span>GET /api/chain/verify</span>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
+

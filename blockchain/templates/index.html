@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VehicleChain ledger node</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/custom.css') }}">
+</head>
+<body>
+  <main class="node-shell">
+    <header class="node-header">
+      <div>
+        <h1>VehicleChain ledger node</h1>
+        <p>Permissioned service-history commitments and chain integrity.</p>
+      </div>
+      <nav class="node-nav">
+        <a href="http://127.0.0.1:8000">Open vehicle interface ↗</a>
+        <a href="{{ url_for('configure') }}">Node guide</a>
+      </nav>
+    </header>
+
+    <section class="node-card">
+      <h2>Node status</h2>
+      <div id="status" class="node-status">Loading node status…</div>
+      <p id="verify-message" class="node-message" role="status"></p>
+      <button id="verify-button" class="node-button" type="button">Verify chain</button>
+    </section>
+
+    <section class="node-card">
+      <h2>Blocks</h2>
+      <div id="blocks" class="block-list">Loading blocks…</div>
+    </section>
+  </main>
+  <script>
+    const statusBox = document.getElementById("status");
+    const blocksBox = document.getElementById("blocks");
+    function addText(parent, tag, value, className) {
+      const element = document.createElement(tag);
+      element.textContent = value;
+      if (className) element.className = className;
+      parent.appendChild(element);
+      return element;
+    }
+    async function refresh() {
+      const status = await fetch("/api/status").then(response => response.json());
+      statusBox.replaceChildren();
+      addText(statusBox, "strong", status.chain_valid ? "Chain valid" : "Chain integrity failed");
+      addText(statusBox, "span", status.chain_length + " blocks");
+      addText(statusBox, "span", status.vehicles + " registered vehicles");
+      addText(statusBox, "span", status.authorized_mechanics + " authorized mechanics");
+      const result = await fetch("/api/chain").then(response => response.json());
+      blocksBox.replaceChildren();
+      result.chain.slice().reverse().forEach(function (block) {
+        const card = document.createElement("article");
+        card.className = "block-card";
+        const top = document.createElement("div");
+        top.className = "block-top";
+        addText(top, "strong", "Block " + block.index);
+        addText(top, "span", block.timestamp);
+        card.appendChild(top);
+        addText(card, "div", block.transactions.length + " transaction(s)", "block-meta");
+        block.transactions.forEach(function (transaction) {
+          const kind = transaction.type || "transaction";
+          const label = transaction.vin ? kind + " · VIN " + transaction.vin : kind;
+          addText(card, "div", label, "block-meta");
+        });
+        addText(card, "div", "Hash · " + block.hash, "block-hash");
+        addText(card, "div", "Previous · " + block.previous_hash, "block-hash");
+        blocksBox.appendChild(card);
+      });
+    }
+    document.getElementById("verify-button").addEventListener("click", async function () {
+      const response = await fetch("/api/chain/verify").then(result => result.json());
+      document.getElementById("verify-message").textContent = response.valid
+        ? "All " + response.length + " block hashes and links are valid."
+        : "Chain validation failed. Review the stored blocks.";
+    });
+    refresh().catch(function (error) {
+      statusBox.textContent = "Node unavailable: " + error.message;
+      blocksBox.textContent = "Unable to load the ledger.";
+    });
+  </script>
+</body>
+</html>
+

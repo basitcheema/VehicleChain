@@ -1,0 +1,2 @@
+"""VehicleChain permissioned ledger node."""
+
