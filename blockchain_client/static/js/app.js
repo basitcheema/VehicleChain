@@ -1,15 +1,24 @@
-const API_BASE = document.body.dataset.apiBase.replace(/\/+$/, "");
+const API_BASE = document.body.dataset.apiBase;
 const encoder = new TextEncoder();
 
+// Python uses this same sorted-key format before it checks a signature.
 function canonicalize(value) {
   if (Array.isArray(value)) {
-    return "[" + value.map(canonicalize).join(",") + "]";
+    const items = [];
+    for (let index = 0; index < value.length; index += 1) {
+      items.push(canonicalize(value[index]));
+    }
+    return "[" + items.join(",") + "]";
   }
   if (value !== null && typeof value === "object") {
     const keys = Object.keys(value).sort();
-    return "{" + keys.map(function (key) {
-      return JSON.stringify(key) + ":" + canonicalize(value[key]);
-    }).join(",") + "}";
+    const properties = [];
+    for (let index = 0; index < keys.length; index += 1) {
+      const key = keys[index];
+      const property = JSON.stringify(key) + ":" + canonicalize(value[key]);
+      properties.push(property);
+    }
+    return "{" + properties.join(",") + "}";
   }
   return JSON.stringify(value);
 }
@@ -23,6 +32,7 @@ function toBase64(buffer) {
   return btoa(binary);
 }
 
+// Send a request to the Flask API and turn server errors into readable messages.
 async function api(path, options) {
   const response = await fetch(API_BASE + path, options || {});
   let result = {};
@@ -44,6 +54,7 @@ function showMessage(elementId, message, kind) {
 }
 
 function openKeyDatabase() {
+  // IndexedDB keeps the mechanic's signing key in this browser.
   return new Promise(function (resolve, reject) {
     const request = indexedDB.open("vehiclechain-identities", 1);
     request.onupgradeneeded = function () {
@@ -134,6 +145,7 @@ async function refreshIdentity() {
   }
 }
 
+// Register a vehicle, then fill in its VIN in the next forms for convenience.
 document.getElementById("vehicle-form").addEventListener("submit", async function (event) {
   event.preventDefault();
   const form = event.currentTarget;
@@ -160,6 +172,7 @@ document.getElementById("vehicle-form").addEventListener("submit", async functio
   }
 });
 
+// Create a mechanic's key pair in the browser. Only the public key is sent to Flask.
 document.getElementById("mechanic-form").addEventListener("submit", async function (event) {
   event.preventDefault();
   const formData = new FormData(event.currentTarget);
@@ -206,6 +219,7 @@ document.getElementById("mechanic-form").addEventListener("submit", async functi
   }
 });
 
+// Sign the service details in this browser before sending them to the ledger.
 document.getElementById("service-form").addEventListener("submit", async function (event) {
   event.preventDefault();
   const form = event.currentTarget;
@@ -268,13 +282,19 @@ function renderVerification(result) {
   );
   const checks = document.createElement("div");
   checks.className = "verification-checks";
-  [
+  const checksToShow = [
     ["Ledger chain", result.chain_valid],
     ["VIN registration", result.vehicle_registration_on_chain],
     ["Service records", result.service_records_valid]
-  ].forEach(function (item) {
-    appendText(checks, "span", (item[1] ? "✓ " : "× ") + item[0], item[1] ? "check-ok" : "check-bad");
-  });
+  ];
+  for (let index = 0; index < checksToShow.length; index += 1) {
+    const check = checksToShow[index];
+    const label = check[0];
+    const passed = check[1];
+    const icon = passed ? "✓ " : "× ";
+    const className = passed ? "check-ok" : "check-bad";
+    appendText(checks, "span", icon + label, className);
+  }
   box.appendChild(checks);
   if (result.odometer_anomalies.length) {
     appendText(
@@ -335,7 +355,8 @@ async function loadHistory(vin) {
 
     const list = document.createElement("div");
     list.className = "record-list";
-    result.records.forEach(function (record) {
+    for (let index = 0; index < result.records.length; index += 1) {
+      const record = result.records[index];
       const card = document.createElement("article");
       card.className = "record-card";
       const top = document.createElement("div");
@@ -353,7 +374,7 @@ async function loadHistory(vin) {
       }
       appendText(card, "div", "Record ID · " + record.record_id, "record-id");
       list.appendChild(card);
-    });
+    }
     container.appendChild(list);
     await verifyVehicle(vin, container);
   } catch (error) {
@@ -370,9 +391,9 @@ document.getElementById("history-form").addEventListener("submit", async functio
   await loadHistory(vin);
 });
 
-document.querySelectorAll("#service-form [name=service_date]").forEach(function (input) {
-  input.value = new Date().toISOString().slice(0, 10);
-});
+// Start the date field at today's date and keep the vehicle year limit current.
+const serviceDateInput = document.querySelector("#service-form [name=service_date]");
+serviceDateInput.value = new Date().toISOString().slice(0, 10);
 const yearInput = document.querySelector("#vehicle-form [name=year]");
 yearInput.max = String(new Date().getFullYear() + 1);
 
