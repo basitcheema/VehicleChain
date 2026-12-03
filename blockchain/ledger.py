@@ -5,11 +5,29 @@ import threading
 from .database import db_session
 from .security import hash_json
 
+# Each extra hexadecimal zero makes mining about 16 times slower. Keep the
+# configurable range practical for this classroom demonstration.
+MIN_DIFFICULTY = 1
+MAX_DIFFICULTY = 4
+DIFFICULTY_ERROR = (
+    f"difficulty must be an integer from {MIN_DIFFICULTY} to {MAX_DIFFICULTY}"
+)
+
 
 class Blockchain:
     def __init__(self, db_path, difficulty=2):
         self.db_path = str(db_path)
-        self.difficulty = int(difficulty)
+        if isinstance(difficulty, bool):
+            raise ValueError(DIFFICULTY_ERROR)
+        try:
+            parsed_difficulty = int(difficulty)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError(DIFFICULTY_ERROR) from exc
+        if isinstance(difficulty, float) and difficulty != parsed_difficulty:
+            raise ValueError(DIFFICULTY_ERROR)
+        if not MIN_DIFFICULTY <= parsed_difficulty <= MAX_DIFFICULTY:
+            raise ValueError(DIFFICULTY_ERROR)
+        self.difficulty = parsed_difficulty
         self._lock = threading.Lock()
         self._ensure_genesis()
 
