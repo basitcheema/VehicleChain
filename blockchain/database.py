@@ -4,14 +4,17 @@ import sqlite3
 
 
 def connect(db_path):
+    # Use rows that can be read by column name, such as row["vin"].
     connection = sqlite3.connect(str(db_path), timeout=10)
     connection.row_factory = sqlite3.Row
+    # SQLite leaves foreign key checks off unless this is enabled per connection.
     connection.execute("PRAGMA foreign_keys = ON")
     return connection
 
 
 @contextmanager
 def db_session(db_path):
+    # Save changes when the block finishes normally. Undo them if it raises an error.
     connection = connect(db_path)
     try:
         yield connection
@@ -24,7 +27,9 @@ def db_session(db_path):
 
 
 def init_db(db_path):
+    # Create the parent folder so the SQLite file can be created there.
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+    # IF NOT EXISTS lets the app start again without deleting previous data.
     with db_session(db_path) as connection:
         connection.executescript(
             """

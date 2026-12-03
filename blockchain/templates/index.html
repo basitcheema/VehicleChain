@@ -34,23 +34,33 @@
   <script>
     const statusBox = document.getElementById("status");
     const blocksBox = document.getElementById("blocks");
+
     function addText(parent, tag, value, className) {
       const element = document.createElement(tag);
       element.textContent = value;
-      if (className) element.className = className;
+      if (className) {
+        element.className = className;
+      }
       parent.appendChild(element);
       return element;
     }
+
+    // Load the node status and then show its newest blocks first.
     async function refresh() {
-      const status = await fetch("/api/status").then(response => response.json());
+      const statusResponse = await fetch("/api/status");
+      const status = await statusResponse.json();
       statusBox.replaceChildren();
       addText(statusBox, "strong", status.chain_valid ? "Chain valid" : "Chain integrity failed");
       addText(statusBox, "span", status.chain_length + " blocks");
       addText(statusBox, "span", status.vehicles + " registered vehicles");
       addText(statusBox, "span", status.authorized_mechanics + " authorized mechanics");
-      const result = await fetch("/api/chain").then(response => response.json());
+
+      const chainResponse = await fetch("/api/chain");
+      const result = await chainResponse.json();
       blocksBox.replaceChildren();
-      result.chain.slice().reverse().forEach(function (block) {
+      const blocks = result.chain.slice().reverse();
+      for (let index = 0; index < blocks.length; index += 1) {
+        const block = blocks[index];
         const card = document.createElement("article");
         card.className = "block-card";
         const top = document.createElement("div");
@@ -59,20 +69,24 @@
         addText(top, "span", block.timestamp);
         card.appendChild(top);
         addText(card, "div", block.transactions.length + " transaction(s)", "block-meta");
-        block.transactions.forEach(function (transaction) {
+        for (let itemIndex = 0; itemIndex < block.transactions.length; itemIndex += 1) {
+          const transaction = block.transactions[itemIndex];
           const kind = transaction.type || "transaction";
           const label = transaction.vin ? kind + " · VIN " + transaction.vin : kind;
           addText(card, "div", label, "block-meta");
-        });
+        }
         addText(card, "div", "Hash · " + block.hash, "block-hash");
         addText(card, "div", "Previous · " + block.previous_hash, "block-hash");
         blocksBox.appendChild(card);
-      });
+      }
     }
+
+    // Ask the API to check each block hash and link to the block before it.
     document.getElementById("verify-button").addEventListener("click", async function () {
-      const response = await fetch("/api/chain/verify").then(result => result.json());
-      document.getElementById("verify-message").textContent = response.valid
-        ? "All " + response.length + " block hashes and links are valid."
+      const response = await fetch("/api/chain/verify");
+      const result = await response.json();
+      document.getElementById("verify-message").textContent = result.valid
+        ? "All " + result.length + " block hashes and links are valid."
         : "Chain validation failed. Review the stored blocks.";
     });
     refresh().catch(function (error) {

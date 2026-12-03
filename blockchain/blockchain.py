@@ -32,6 +32,7 @@ def normalize_vin(value):
 
 
 def create_app(db_path=None, admin_token=None):
+    # Make an app instance so tests can use a separate temporary database.
     app = Flask(__name__, template_folder="templates", static_folder="static")
     app.config["DATABASE_PATH"] = str(db_path or DEFAULT_DATABASE)
 
@@ -45,10 +46,12 @@ def create_app(db_path=None, admin_token=None):
     @app.before_request
     def initialize_storage():
         if not initialized["done"]:
+            # Set up SQLite and the ledger only once for this Flask app.
             init_db(app.config["DATABASE_PATH"])
             app.extensions["vehiclechain_ledger"] = Blockchain(app.config["DATABASE_PATH"])
             initialized["done"] = True
 
+    # The web page uses port 8000 and sends requests to the API on port 5001.
     CORS(
         app,
         origins=["http://127.0.0.1:8000", "http://localhost:8000"],
@@ -70,6 +73,7 @@ def create_app(db_path=None, admin_token=None):
             ).fetchone()
         return dict(row) if row else None
 
+    # Page routes show the ledger node's own screens.
     @app.get("/")
     def node_home():
         return render_template("index.html")
@@ -105,8 +109,12 @@ def create_app(db_path=None, admin_token=None):
                 FROM vehicles ORDER BY registered_at DESC, vin
                 """
             ).fetchall()
-        return jsonify({"vehicles": [dict(row) for row in rows]})
+        vehicles = []
+        for row in rows:
+            vehicles.append(dict(row))
+        return jsonify({"vehicles": vehicles})
 
+    # Vehicle registration validates the VIN, saves the vehicle, and adds a ledger block.
     @app.post("/api/vehicles")
     def register_vehicle():
         data = request.get_json(silent=True)
@@ -172,19 +180,17 @@ def create_app(db_path=None, admin_token=None):
                 FROM mechanics WHERE authorized = 1 ORDER BY name
                 """
             ).fetchall()
-        return jsonify(
-            {
-                "mechanics": [
-                    {
-                        "name": row["name"],
-                        "fingerprint": public_key_fingerprint(row["public_key"]),
-                        "created_at": row["created_at"],
-                    }
-                    for row in rows
-                ]
+        mechanics = []
+        for row in rows:
+            mechanic = {
+                "name": row["name"],
+                "fingerprint": public_key_fingerprint(row["public_key"]),
+                "created_at": row["created_at"],
             }
-        )
+            mechanics.append(mechanic)
+        return jsonify({"mechanics": mechanics})
 
+    # Only the administrator can add a mechanic's public key to the allow-list.
     @app.post("/api/mechanics/authorize")
     def authorize_mechanic():
         supplied_token = request.headers.get("X-Admin-Token", "")
@@ -225,6 +231,7 @@ def create_app(db_path=None, admin_token=None):
             }
         ), 201
 
+    # A mechanic signs the record before it reaches this route.
     @app.post("/api/service-records")
     def add_service_record():
         data = request.get_json(silent=True)
@@ -307,7 +314,11 @@ def create_app(db_path=None, admin_token=None):
                     (vin,),
                 ).fetchone()
                 max_odometer = prior["max_odometer"]
-                rollback = max_odometer is not None and odometer < max_odometer
+                rollback = False
+                if max_odometer is not None and odometer < max_odometer:
+                    rollback = True
+
+                # The record hash commits to the data and its mechanic's signature.
                 record_hash = hash_json(
                     {
                         "payload": payload,
@@ -353,21 +364,22 @@ def create_app(db_path=None, admin_token=None):
         except ValueError as exc:
             return json_error(str(exc), 409)
 
+        warning = None
+        if rollback:
+            warning = "This reading is lower than a previous reading for this VIN."
+
         return jsonify(
             {
                 "message": "Signed service record added to VehicleChain.",
                 "record_id": record_id,
                 "record_hash": record_hash,
                 "odometer_rollback": rollback,
-                "warning": (
-                    "This reading is lower than a previous reading for this VIN."
-                    if rollback
-                    else None
-                ),
+                "warning": warning,
                 "block": block,
             }
         ), 201
 
+    # History returns the saved records. Verification checks their hashes and signatures.
     @app.get("/api/vehicles/<vin>/history")
     def vehicle_history(vin):
         normalized = normalize_vin(vin)
@@ -388,7 +400,10 @@ def create_app(db_path=None, admin_token=None):
                 """,
                 (normalized,),
             ).fetchall()
-        return jsonify({"vehicle": vehicle, "records": [dict(row) for row in rows]})
+        records = []
+        for row in rows:
+            records.append(dict(row))
+        return jsonify({"vehicle": vehicle, "records": records})
 
     @app.get("/api/vehicles/<vin>/verify")
     def verify_vehicle(vin):
@@ -401,16 +416,19 @@ def create_app(db_path=None, admin_token=None):
 
         chain = ledger().get_chain()
         chain_valid = ledger().verify_chain(chain)
-        transactions = [
-            transaction
-            for block in chain
-            for transaction in block.get("transactions", [])
-        ]
-        has_registration = any(
-            transaction.get("type") == "vehicle_registered"
-            and transaction.get("vin") == normalized
-            for transaction in transactions
-        )
+        transactions = []
+        for block in chain:
+            for transaction in block.get("transactions", []):
+                transactions.append(transaction)
+
+        has_registration = False
+        for transaction in transactions:
+            if (
+                transaction.get("type") == "vehicle_registered"
+                and transaction.get("vin") == normalized
+            ):
+                has_registration = True
+                break
 
         with db_session(app.config["DATABASE_PATH"]) as connection:
             rows = connection.execute(
@@ -439,7 +457,10 @@ def create_app(db_path=None, admin_token=None):
                 "mechanic_public_key": row["mechanic_public_key"],
             }
             rollback = bool(row["odometer_rollback"])
-            expected_rollback = max_odometer is not None and row["odometer_km"] < max_odometer
+            expected_rollback = False
+            if max_odometer is not None and row["odometer_km"] < max_odometer:
+                expected_rollback = True
+
             expected_hash = hash_json(
                 {
                     "payload": payload,
@@ -447,22 +468,24 @@ def create_app(db_path=None, admin_token=None):
                     "odometer_rollback": rollback,
                 }
             )
-            matching_transactions = [
-                transaction
-                for transaction in transactions
-                if transaction.get("type") == "service_record_added"
-                and transaction.get("record_id") == row["record_id"]
-                and transaction.get("vin") == normalized
-                and transaction.get("record_hash") == row["record_hash"]
-                and transaction.get("signature") == row["signature"]
-                and transaction.get("mechanic_public_key") == row["mechanic_public_key"]
-                and transaction.get("odometer_rollback") == rollback
-            ]
+            matching_transaction_count = 0
+            for transaction in transactions:
+                transaction_matches_record = (
+                    transaction.get("type") == "service_record_added"
+                    and transaction.get("record_id") == row["record_id"]
+                    and transaction.get("vin") == normalized
+                    and transaction.get("record_hash") == row["record_hash"]
+                    and transaction.get("signature") == row["signature"]
+                    and transaction.get("mechanic_public_key") == row["mechanic_public_key"]
+                    and transaction.get("odometer_rollback") == rollback
+                )
+                if transaction_matches_record:
+                    matching_transaction_count += 1
             valid = (
                 expected_hash == row["record_hash"]
                 and verify_signature(payload, row["signature"], row["mechanic_public_key"])
                 and rollback == expected_rollback
-                and len(matching_transactions) == 1
+                and matching_transaction_count == 1
             )
             records_valid = records_valid and valid
             if rollback:
@@ -473,11 +496,8 @@ def create_app(db_path=None, admin_token=None):
                         "odometer_km": row["odometer_km"],
                     }
                 )
-            max_odometer = (
-                row["odometer_km"]
-                if max_odometer is None
-                else max(max_odometer, row["odometer_km"])
-            )
+            if max_odometer is None or row["odometer_km"] > max_odometer:
+                max_odometer = row["odometer_km"]
 
         integrity_valid = chain_valid and has_registration and records_valid
         return jsonify(
