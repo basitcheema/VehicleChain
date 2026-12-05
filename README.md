@@ -1,10 +1,8 @@
 # VehicleChain
 
-VehicleChain is a Flask and SQLite prototype for checking vehicle service history. It uses a permissioned hash-linked ledger, SHA-256 commitments, RSA-PSS mechanic signatures, and odometer rollback alerts.
+VehicleChain is a Flask and SQLite prototype for checking vehicle service history. It uses a permissioned hash-linked ledger, SHA-256 commitments, RSA-PSS mechanic signatures, and odometer rollback Errors.
 
-## Run locally
-
-Requires Python 3.10 or newer.
+## To Run Project locally
 
 ```sh
 python3 -m venv .venv
@@ -13,9 +11,9 @@ python -m pip install -r requirements.txt
 python run_vehiclechain.py
 ```
 
-Open the interface at http://127.0.0.1:8000 and the ledger explorer at http://127.0.0.1:5001. The terminal prints the local mechanic-authorization token when the node starts.
+Open the interface at http://127.0.0.1:8000 and the ledger explorer at http://127.0.0.1:5001
 
-## Main workflows
+## Main workflows for the project is as follows
 
 1. Register a vehicle with a valid 17-character VIN.
 2. Authorize a mechanic using the local admin token.
@@ -24,13 +22,8 @@ Open the interface at http://127.0.0.1:8000 and the ledger explorer at http://12
 
 The browser stores the mechanic's private signing key locally. Only the public key is sent to the node.
 
-## Project layout
 
-- `blockchain/` — Flask node, SQLite schema, ledger, security helpers, and ledger explorer.
-- `blockchain_client/` — browser interface and local RSA signing.
-- `tests/` — API, ledger, security, and workflow tests.
-
-Run the tests with:
+Tests can be run with following command:
 
 ```sh
 python3 -m unittest discover -s tests -v
