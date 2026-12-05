@@ -3,7 +3,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
-
+from contextlib import closing
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
@@ -179,11 +179,12 @@ class VehicleChainApiTests(unittest.TestCase):
         record = self.make_record("record-tamper", 84000)
         self.assertEqual(self.submit_record(record).status_code, 201)
 
-        with sqlite3.connect(self.database_path) as connection:
-            connection.execute(
-                "UPDATE service_records SET description = ? WHERE record_id = ?",
-                ("Changed after signing", "record-tamper"),
-            )
+        with closing(sqlite3.connect(self.database_path)) as connection:
+            with connection:
+                connection.execute(
+                    "UPDATE service_records SET description = ? WHERE record_id = ?",
+                    ("Changed after signing", "record-tamper"),
+                )
 
         verification = self.client.get("/api/vehicles/" + VIN + "/verify").get_json()
         self.assertFalse(verification["integrity_valid"])
@@ -191,15 +192,15 @@ class VehicleChainApiTests(unittest.TestCase):
 
     def test_block_tampering_fails_chain_validation(self):
         self.register_vehicle()
-        with sqlite3.connect(self.database_path) as connection:
-            connection.execute(
-                "UPDATE blocks SET transactions_json = ? WHERE block_index = 1",
-                ("[]",),
-            )
+        with closing(sqlite3.connect(self.database_path)) as connection:
+            with connection:
+                connection.execute(
+                    "UPDATE blocks SET transactions_json = ? WHERE block_index = 1",
+                    ("[]",),
+                )
 
         verification = self.client.get("/api/chain/verify").get_json()
         self.assertFalse(verification["valid"])
-
 
 if __name__ == "__main__":
     unittest.main()
